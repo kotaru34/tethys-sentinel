@@ -175,7 +175,7 @@
     mode: "0644"
     backup: true
   register: sentinel_target_sshd_dropin_result
-  notify: Reload OpenSSH
+  notify: Restart OpenSSH
 
 - name: Validate complete sshd configuration
   ansible.builtin.command:

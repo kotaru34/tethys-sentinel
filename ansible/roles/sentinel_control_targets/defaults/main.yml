@@ -6,3 +6,4 @@ sentinel_control_service_group: sentinel-control
 sentinel_control_registry_path: /etc/tethys-sentinel/ssh-targets.json
 sentinel_control_context_path: /etc/tethys-sentinel/context.json
 sentinel_allow_target_removal: false
+sentinel_reuse_registered_host_keys: false

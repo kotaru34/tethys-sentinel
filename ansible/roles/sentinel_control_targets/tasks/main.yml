@@ -80,7 +80,35 @@
     label: "{{ item }}"
   changed_when: false
 
-- name: Read each target host key locally on that target
+- name: Initialize discovered host-key map
+  ansible.builtin.set_fact:
+    sentinel_discovered_host_keys: {}
+
+- name: Reuse existing trusted host keys
+  ansible.builtin.set_fact:
+    sentinel_discovered_host_keys: >-
+      {{ sentinel_discovered_host_keys |
+         combine({item: registered_matches[0].host_key}) }}
+  vars:
+    hv: "{{ hostvars[item] }}"
+    target_id: "{{ hv.sentinel_target_id | default(item) }}"
+    ip: "{{ hv.sentinel_target_address | default(hv.ansible_host) }}"
+    port: "{{ hv.sentinel_target_ssh_port | default(22) | int }}"
+    endpoint: "{{ ('[' ~ ip ~ ']:' ~ port) if ':' in ip else (ip ~ ':' ~ port) }}"
+    registered_matches: >-
+      {{ sentinel_current_registry.targets | default([]) |
+         selectattr('name', 'equalto', target_id) |
+         selectattr('address', 'equalto', endpoint) |
+         selectattr('user', 'equalto', hv.sentinel_target_user | default('sentinel-ai')) |
+         selectattr('host_key', 'defined') | list }}
+  loop: "{{ groups[sentinel_targets_group] | sort }}"
+  loop_control:
+    label: "{{ item }}"
+  when:
+    - sentinel_reuse_registered_host_keys | default(false) | bool
+    - registered_matches | length == 1
+
+- name: Read missing target host keys locally
   ansible.builtin.command:
     argv:
       - ssh-keygen
@@ -89,15 +117,13 @@
       - /etc/ssh/ssh_host_ed25519_key
   delegate_to: "{{ item }}"
   become: true
-  loop: "{{ groups[sentinel_targets_group] | sort }}"
+  loop: >-
+    {{ groups[sentinel_targets_group] |
+       difference(sentinel_discovered_host_keys.keys() | list) | sort }}
   loop_control:
     label: "{{ item }}"
   register: sentinel_discovered_host_key_results
   changed_when: false
-
-- name: Initialize discovered host-key map
-  ansible.builtin.set_fact:
-    sentinel_discovered_host_keys: {}
 
 - name: Build discovered host-key map
   ansible.builtin.set_fact:
