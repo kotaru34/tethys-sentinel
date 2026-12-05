@@ -87,6 +87,23 @@ ansible-playbook -i inventory/production.yml playbooks/onboard-sentinel-targets.
 
 The Control role discovers host keys itself, and the egress role consumes the actual Control registry, so these later stages do not depend on cached facts from an earlier role.
 
+## Incremental onboarding
+
+To onboard a single new VM without requiring administrative SSH access to every already registered target, keep the full production inventory intact, add the new host, and run:
+
+```sh
+ansible-playbook -i inventory/production.yml \
+  playbooks/onboard-sentinel-targets.yml \
+  --limit 'new-target:sentinel_control:sentinel_pve' \
+  -e sentinel_reuse_registered_host_keys=true
+```
+
+Replace `new-target` with the inventory hostname. Supply your usual Vault credentials if required. The opt-in reuses an existing pinned host key only when the target ID, SSH address (including port), and SSH user match the installed Control registry. New or changed endpoints still require a trusted administrative SSH connection for local host-key discovery. The complete registry and Worker egress policy are reconciled; existing target removal protection remains active.
+
+The default is `false`: omit the opt-in when explicitly rediscovering host keys, including after a planned host-key rotation. Reuse does not verify that a registered host is online or that its key is unchanged, and does not disable SSH host-key verification.
+
+If the target stage has already completed, resume with `--tags control,egress` and the same opt-in. If only Worker egress failed, resume with `--tags egress --limit sentinel_pve`.
+
 ## Removal safety
 
 Removing a host from `sentinel_targets` would remove execution authority from Control and then from Worker egress. That is intentionally blocked by default.
